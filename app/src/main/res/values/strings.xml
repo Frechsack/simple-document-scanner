@@ -1,0 +1,50 @@
+<resources>
+    <string name="app_name">Document Scanner</string>
+
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="rename">Rename</string>
+    <string name="back">Back</string>
+    <string name="more">More</string>
+
+    <string name="documents">Documents</string>
+    <string name="search">Search</string>
+    <string name="search_hint">Search name or text</string>
+    <string name="scan">Scan</string>
+    <string name="empty_documents">No documents yet.\nTap “Scan”.</string>
+    <string name="no_results">No results.</string>
+    <string name="share_pdf">Share as PDF</string>
+    <string name="share_chooser">Share PDF</string>
+    <string name="delete_document_title">Delete document?</string>
+    <string name="delete_document_message">“%1$s” with %2$d page(s) will be permanently deleted.</string>
+    <plurals name="pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <string name="default_document_name">Scan %1$s</string>
+
+    <string name="add_pages">Add pages</string>
+    <string name="no_pages">No pages.</string>
+    <string name="rotate_left">Rotate left</string>
+    <string name="rotate_right">Rotate right</string>
+    <string name="rescan">Scan again</string>
+    <string name="view">View</string>
+    <string name="delete_page">Delete page</string>
+    <string name="delete_page_title">Delete page?</string>
+    <string name="delete_page_message">This page will be permanently removed from the document.</string>
+    <string name="reorder">Drag to reorder</string>
+    <string name="page_number">Page %1$d</string>
+
+    <string name="export_failed">Export failed: %1$s</string>
+    <string name="scanner_unavailable">Scanner unavailable: %1$s</string>
+    <string name="error_no_pages">The document has no pages.</string>
+    <string name="export_title">Export PDF</string>
+    <string name="quality_original">Original</string>
+    <string name="quality_high">High (200 dpi)</string>
+    <string name="quality_medium">Medium (150 dpi, e-mail)</string>
+    <string name="quality_small">Small (100 dpi)</string>
+    <string name="grayscale">Grayscale</string>
+    <string name="share">Share</string>
+    <string name="size_estimate">approx. %1$s</string>
+</resources>
