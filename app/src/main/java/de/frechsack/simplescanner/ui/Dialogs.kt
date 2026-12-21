@@ -3,6 +3,10 @@ package de.frechsack.simplescanner.ui
 import androidx.compose.ui.res.stringResource
 import de.frechsack.simplescanner.R
 import android.text.format.Formatter
+import android.util.Patterns
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,13 +69,17 @@ private fun PdfQuality.labelRes() = when (this) {
 @Composable
 fun ExportDialog(
     initial: ExportOptions,
+    initialRecipient: String,
     estimate: suspend (ExportOptions) -> Long,
     onDismiss: () -> Unit,
-    onConfirm: (ExportOptions) -> Unit,
+    /** [viaEmail] = true: Mail-App an [recipient] öffnen, sonst normales Teilen-Menü. */
+    onConfirm: (options: ExportOptions, recipient: String, viaEmail: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     var quality by remember { mutableStateOf(initial.quality) }
     var gray by remember { mutableStateOf(initial.grayscale) }
+    var recipient by remember { mutableStateOf(initialRecipient) }
+    val recipientValid = Patterns.EMAIL_ADDRESS.matcher(recipient.trim()).matches()
     val sizes by produceState(emptyMap<PdfQuality, Long>(), gray) {
         value = PdfQuality.entries.associateWith { estimate(ExportOptions(it, gray)) }
     }
@@ -113,9 +121,28 @@ fun ExportDialog(
                     Text(stringResource(R.string.grayscale))
                     Switch(checked = gray, onCheckedChange = null)
                 }
+                OutlinedTextField(
+                    value = recipient,
+                    onValueChange = { recipient = it },
+                    label = { Text(stringResource(R.string.email_recipient)) },
+                    singleLine = true,
+                    isError = recipient.isNotBlank() && !recipientValid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(ExportOptions(quality, gray)) }) { Text(stringResource(R.string.share)) } },
+        confirmButton = {
+            Row {
+                TextButton(
+                    enabled = recipientValid,
+                    onClick = { onConfirm(ExportOptions(quality, gray), recipient.trim(), true) },
+                ) { Text(stringResource(R.string.send_email)) }
+                TextButton(onClick = { onConfirm(ExportOptions(quality, gray), recipient.trim(), false) }) {
+                    Text(stringResource(R.string.share))
+                }
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

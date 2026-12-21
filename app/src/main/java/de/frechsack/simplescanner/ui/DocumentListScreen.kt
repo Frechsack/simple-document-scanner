@@ -4,7 +4,13 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import de.frechsack.simplescanner.R
 import android.widget.Toast
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +57,8 @@ import de.frechsack.simplescanner.data.DocumentListItem
 import java.text.DateFormat
 import java.util.Date
 
+private const val BUSY_ALL = -1L
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentListScreen(onOpen: (Long) -> Unit, vm: ListViewModel = viewModel()) {
@@ -61,13 +69,32 @@ fun DocumentListScreen(onOpen: (Long) -> Unit, vm: ListViewModel = viewModel()) 
     var renaming by remember { mutableStateOf<DocumentListItem?>(null) }
     var deleting by remember { mutableStateOf<DocumentListItem?>(null) }
     var sharingId by remember { mutableStateOf<Long?>(null) }
-    var exportFor by remember { mutableStateOf<Long?>(null) }
+    var exportFor by remember { mutableStateOf<List<Long>?>(null) }
+    // Mehrfachauswahl: leer = normaler Modus
+    var selection by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val selecting = selection.isNotEmpty()
+    BackHandler(enabled = selecting) { selection = emptySet() }
 
     val scan = rememberScanLauncher { uris -> vm.createDocument(uris, onOpen) }
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (selecting) {
+                TopAppBar(
+                    title = { Text(pluralStringResource(R.plurals.selected_count, selection.size, selection.size)) },
+                    navigationIcon = {
+                        IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel)) }
+                    },
+                    actions = {
+                        IconButton(onClick = { docs?.let { all -> selection = all.map { it.id }.toSet() } }) {
+                            Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.select_all))
+                        }
+                        IconButton(onClick = { exportFor = docs.orEmpty().map { it.id }.filter { it in selection } }) {
+                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.share_pdf))
+                        }
+                    },
+                )
+            } else TopAppBar(
                 title = {
                     if (searching) {
                         TextField(
@@ -91,7 +118,7 @@ fun DocumentListScreen(onOpen: (Long) -> Unit, vm: ListViewModel = viewModel()) 
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            if (!selecting) ExtendedFloatingActionButton(
                 onClick = scan,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text(stringResource(R.string.scan)) },
@@ -112,9 +139,15 @@ fun DocumentListScreen(onOpen: (Long) -> Unit, vm: ListViewModel = viewModel()) 
                         DocumentRow(
                             doc = doc,
                             thumbnail = doc.coverFileName?.let { vm.imageFile(doc.id, it) },
-                            sharing = sharingId == doc.id,
-                            onClick = { onOpen(doc.id) },
-                            onShare = { exportFor = doc.id },
+                            sharing = sharingId == doc.id || sharingId == BUSY_ALL,
+                            selecting = selecting,
+                            selected = doc.id in selection,
+                            onClick = {
+                                if (selecting) selection = if (doc.id in selection) selection - doc.id else selection + doc.id
+                                else onOpen(doc.id)
+                            },
+                            onLongClick = { selection = selection + doc.id },
+                            onShare = { exportFor = listOf(doc.id) },
                             onRename = { renaming = doc },
                             onDelete = { deleting = doc },
                         )
@@ -124,17 +157,20 @@ fun DocumentListScreen(onOpen: (Long) -> Unit, vm: ListViewModel = viewModel()) 
         }
     }
 
-    exportFor?.let { id ->
+    exportFor?.let { ids ->
         ExportDialog(
             initial = remember { vm.exportOptions() },
-            estimate = { vm.estimateSize(id, it) },
+            initialRecipient = remember { vm.recipient() },
+            estimate = { vm.estimateSize(ids, it) },
             onDismiss = { exportFor = null },
-            onConfirm = { options ->
+            onConfirm = { options, recipient, viaEmail ->
                 exportFor = null
-                sharingId = id
-                vm.export(id, options) { result ->
+                sharingId = ids.singleOrNull() ?: BUSY_ALL
+                vm.saveRecipient(recipient)
+                vm.exportMany(ids, options) { result ->
                     sharingId = null
-                    result.onSuccess { sharePdf(context, it) }
+                    selection = emptySet()
+                    result.onSuccess { if (viaEmail) emailPdfs(context, it, recipient) else sharePdfs(context, it) }
                         .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message), Toast.LENGTH_LONG).show() }
                 }
             },
@@ -153,19 +189,26 @@ fun DocumentListScreen(onOpen: (Long) -> Unit, vm: ListViewModel = viewModel()) 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DocumentRow(
     doc: DocumentListItem,
     thumbnail: java.io.File?,
     sharing: Boolean,
+    selecting: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onShare: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        colors = ListItemDefaults.colors(
+            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        ),
         leadingContent = {
             if (thumbnail != null) {
                 AsyncImage(
@@ -186,7 +229,9 @@ private fun DocumentRow(
             }
         },
         trailingContent = {
-            if (sharing) {
+            if (selecting) {
+                Checkbox(checked = selected, onCheckedChange = null)
+            } else if (sharing) {
                 CircularProgressIndicator(Modifier.size(24.dp))
             } else {
                 Box {

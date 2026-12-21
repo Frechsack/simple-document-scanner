@@ -47,4 +47,13 @@
     <string name="grayscale">Grayscale</string>
     <string name="share">Share</string>
     <string name="size_estimate">approx. %1$s</string>
+    <string name="email_recipient">E-mail recipient (optional)</string>
+    <string name="send_email">E-mail</string>
+    <string name="no_mail_app">No e-mail app found.</string>
+    <plurals name="selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="select_all">Select all</string>
+    <string name="multi_subject">%1$d documents</string>
 </resources>

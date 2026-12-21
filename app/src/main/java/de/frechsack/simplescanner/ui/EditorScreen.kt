@@ -216,12 +216,14 @@ fun EditorScreen(docId: Long, onBack: () -> Unit) {
     if (showExport) {
         ExportDialog(
             initial = remember { vm.exportOptions() },
+            initialRecipient = remember { vm.recipient() },
             estimate = { vm.estimateSize(it) },
             onDismiss = { showExport = false },
-            onConfirm = { options ->
+            onConfirm = { options, recipient, viaEmail ->
                 showExport = false
+                vm.saveRecipient(recipient)
                 vm.export(options) { result ->
-                    result.onSuccess { sharePdf(context, it) }
+                    result.onSuccess { if (viaEmail) emailPdf(context, it, recipient) else sharePdf(context, it) }
                         .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message), Toast.LENGTH_LONG).show() }
                 }
             },

@@ -41,13 +41,15 @@ class ListViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(id: Long, name: String) = viewModelScope.launch { repo.rename(id, name) }
     fun delete(id: Long) = viewModelScope.launch { repo.deleteDocument(id) }
 
-    fun export(id: Long, options: ExportOptions, onResult: (Result<File>) -> Unit) = viewModelScope.launch {
+    fun exportMany(ids: List<Long>, options: ExportOptions, onResult: (Result<List<File>>) -> Unit) = viewModelScope.launch {
         repo.saveExportOptions(options)
-        onResult(runCatching { repo.exportPdf(id, options) })
+        onResult(runCatching { repo.exportPdfs(ids, options) })
     }
 
     fun exportOptions() = repo.loadExportOptions()
-    suspend fun estimateSize(id: Long, o: ExportOptions) = repo.estimateSize(id, o)
+    fun recipient() = repo.loadRecipient()
+    fun saveRecipient(email: String) = repo.saveRecipient(email)
+    suspend fun estimateSize(ids: List<Long>, o: ExportOptions) = repo.estimateSize(ids, o)
 
     fun imageFile(docId: Long, fileName: String) = repo.imageFile(docId, fileName)
 }
@@ -70,6 +72,8 @@ class EditorViewModel(app: Application, val docId: Long) : AndroidViewModel(app)
     fun rename(name: String) = viewModelScope.launch { repo.rename(docId, name) }
 
     fun exportOptions() = repo.loadExportOptions()
+    fun recipient() = repo.loadRecipient()
+    fun saveRecipient(email: String) = repo.saveRecipient(email)
     suspend fun estimateSize(o: ExportOptions) = repo.estimateSize(docId, o)
 
     fun export(options: ExportOptions, onResult: (Result<File>) -> Unit) = viewModelScope.launch {

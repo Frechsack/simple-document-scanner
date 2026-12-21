@@ -2,6 +2,8 @@ package de.frechsack.simplescanner.ui
 
 import de.frechsack.simplescanner.R
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -58,6 +60,52 @@ fun rememberScanLauncher(maxPages: Int = 20, onPages: (List<Uri>) -> Unit): () -
             }
     }
 }
+
+fun emailPdf(context: Context, file: File, recipient: String) = emailPdfs(context, listOf(file), recipient)
+
+/** Mehrere PDFs auf einmal teilen (ein einzelnes PDF geht den normalen Weg). */
+fun sharePdfs(context: Context, files: List<File>) {
+    if (files.size == 1) return sharePdf(context, files.first())
+    val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) })
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "application/pdf"
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        clipData = clipOf(uris)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(send, context.getString(R.string.share_chooser)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+}
+
+/**
+ * PDFs als Anhänge einer E-Mail. Erst mit `mailto:`-Selector (nur Mail-Apps), falls das
+ * keine App findet, über ein normales Teilen-Menü mit vorbefülltem Empfänger.
+ */
+fun emailPdfs(context: Context, files: List<File>, recipient: String) {
+    val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) })
+    val subject = if (files.size == 1) files.first().nameWithoutExtension else context.getString(R.string.multi_subject, files.size)
+
+    fun build() = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "application/pdf"
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(recipient))
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris.first()) else putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        clipData = clipOf(uris)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    try {
+        context.startActivity(build().apply { selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")) })
+    } catch (_: ActivityNotFoundException) {
+        try {
+            context.startActivity(Intent.createChooser(build(), context.getString(R.string.share_chooser)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, context.getString(R.string.no_mail_app), Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+private fun clipOf(uris: List<Uri>): ClipData =
+    ClipData.newRawUri("pdf", uris.first()).also { clip -> uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) } }
 
 fun sharePdf(context: Context, file: File) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

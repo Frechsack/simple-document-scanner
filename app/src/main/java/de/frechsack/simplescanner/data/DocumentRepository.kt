@@ -151,11 +151,16 @@ class DocumentRepository(private val context: Context, db: AppDatabase) {
         grayscale = prefs.getBoolean("grayscale", false),
     )
 
+    fun loadRecipient(): String = prefs.getString("recipient", "").orEmpty()
+    fun saveRecipient(email: String) = prefs.edit().putString("recipient", email.trim()).apply()
+
     fun saveExportOptions(o: ExportOptions) {
         prefs.edit().putString("quality", o.quality.name).putBoolean("grayscale", o.grayscale).apply()
     }
 
     /** Grobe Schätzung der PDF-Größe in Bytes, nur aus Dateigrößen und Bildbreiten. */
+    suspend fun estimateSize(documentIds: List<Long>, o: ExportOptions): Long = documentIds.sumOf { estimateSize(it, o) }
+
     suspend fun estimateSize(documentId: Long, o: ExportOptions): Long = withContext(Dispatchers.IO) {
         var total = 0.0
         for (p in pages.getPages(documentId)) {
@@ -169,15 +174,27 @@ class DocumentRepository(private val context: Context, db: AppDatabase) {
     }
 
     /** Erzeugt das durchsuchbare PDF im Cache und liefert die Datei. Fehlende OCR wird vorher nachgeholt. */
-    suspend fun exportPdf(documentId: Long, options: ExportOptions): File = withContext(Dispatchers.IO) {
+    suspend fun exportPdf(documentId: Long, options: ExportOptions): File = exportPdfs(listOf(documentId), options).first()
+
+    /** Exportiert mehrere Dokumente in den Cache (alte Exporte werden gelöscht). Dokumente ohne Seiten werden übersprungen. */
+    suspend fun exportPdfs(documentIds: List<Long>, options: ExportOptions): List<File> = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val files = documentIds.mapNotNull { exportOne(it, options, dir) }
+        require(files.isNotEmpty()) { context.getString(R.string.error_no_pages) }
+        files
+    }
+
+    private suspend fun exportOne(documentId: Long, options: ExportOptions, dir: File): File? {
         val doc = docs.getDocument(documentId) ?: error("Document not found")
         pages.getPages(documentId).filter { it.ocrJson == null }.forEach { ocr(it.id) }
         val list = pages.getPages(documentId)
-        require(list.isNotEmpty()) { context.getString(R.string.error_no_pages) }
+        if (list.isEmpty()) return null
 
-        val dir = File(context.cacheDir, "share").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val target = File(dir, sanitizeFileName(doc.name) + ".pdf")
+        val baseName = sanitizeFileName(doc.name)
+        var target = File(dir, "$baseName.pdf")
+        var n = 2
+        while (target.exists()) target = File(dir, "$baseName ($n).pdf").also { n++ }
         val reencode = options.quality.dpi != null || options.grayscale
         val temps = mutableListOf<File>()
         try {
@@ -196,7 +213,7 @@ class DocumentRepository(private val context: Context, db: AppDatabase) {
         } finally {
             temps.forEach { it.delete() }
         }
-        target
+        return target
     }
 
     /** Verkleinert das Bild auf die Ziel-dpi, optional in Graustufen, und schreibt es als JPEG. */

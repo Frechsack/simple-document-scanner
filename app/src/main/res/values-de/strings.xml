@@ -47,4 +47,13 @@
     <string name="grayscale">Graustufen</string>
     <string name="share">Teilen</string>
     <string name="size_estimate">ca. %1$s</string>
+    <string name="email_recipient">E-Mail-Empfänger (optional)</string>
+    <string name="send_email">E-Mail</string>
+    <string name="no_mail_app">Keine E-Mail-App gefunden.</string>
+    <plurals name="selected_count">
+        <item quantity="one">%d ausgewählt</item>
+        <item quantity="other">%d ausgewählt</item>
+    </plurals>
+    <string name="select_all">Alle auswählen</string>
+    <string name="multi_subject">%1$d Dokumente</string>
 </resources>
